@@ -1,0 +1,166 @@
+/* Schriften: Rubik für alles, Doto (Punktschrift wie ein aufgedrucktes MHD) nur für die Tage */
+@font-face { font-family: Rubik; src: url(schrift/rubik.woff2) format('woff2'); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: Doto; src: url(schrift/doto.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --grund: #e2ebf6; --flaeche: #fff; --feld: #f0f5fb; --text: #10233f; --leise: #4b5f7c; --linie: #cad7e7;
+  --haupt: #1447b8; --aufHaupt: #fff; --zart: #d8e5fb;
+  --gelb: #ffc629; --aufGelb: #10233f; --rot: #c9281c; --aufRot: #fff; --eis: #cfeaf5; --aufEis: #0d4157;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --grund: #0e1a2e; --flaeche: #182842; --feld: #0f1d33; --text: #e9f0fb; --leise: #a3b5d0; --linie: #2e4264;
+    --haupt: #8db4ff; --aufHaupt: #0b1d40; --zart: #24395e; --rot: #ff7a6b; --aufRot: #2b0500; --eis: #1d4557; --aufEis: #d3f0fb; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--grund); color: var(--text); font: 1rem/1.45 Rubik, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+svg.i { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+h1, h2, h3, p { margin: 0; text-wrap: pretty; }
+h1 { font-size: 1.75rem; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: 1.3rem; line-height: 1.2; font-weight: 600; }
+h3 { font-size: 1rem; font-weight: 600; }
+:focus-visible { outline: 3px solid var(--haupt); outline-offset: 2px; }
+
+/* Knöpfe und Felder */
+button, .knopf { font: inherit; font-weight: 500; color: var(--text); background: var(--flaeche); border: 1px solid var(--linie); border-radius: .75rem; padding: .65rem 1rem; min-height: 3rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; text-align: center; text-decoration: none; }
+button:active, .knopf:active { background: var(--zart); }
+button.haupt { background: var(--haupt); color: var(--aufHaupt); border-color: var(--haupt); }
+button.leise { background: none; border: 0; color: inherit; padding-inline: .5rem; }
+button:disabled { opacity: .35; cursor: default; }
+input:not([type=checkbox]):not([type=radio]):not([type=file]), select { font: inherit; width: 100%; min-height: 3rem; padding: .5rem .85rem; color: var(--text); background: var(--feld); border: 1px solid var(--linie); border-radius: .75rem; }
+input[type=checkbox] { width: 1.5rem; height: 1.5rem; flex: none; margin: 0; accent-color: var(--haupt); }
+input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.knoepfe { display: flex; gap: .5rem; flex-wrap: wrap; }
+.knoepfe > * { flex: 1; }
+
+/* Aufbau */
+header, main { max-width: 40rem; margin: auto; padding-inline: 1rem; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-top: max(1.25rem, env(safe-area-inset-top)); }
+header h1 { padding-top: .35rem; }
+#einstellungenAuf { padding: 0; width: 3rem; margin-right: -.6rem; color: var(--leise); }
+main { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+#suche, #einkaufForm input, #mindestForm input, #rewe select, #angebotSuche { background: var(--flaeche); border-color: transparent; }
+#suche { margin-top: 1rem; }
+#filter { display: flex; gap: .4rem; margin: .75rem -1rem 0; padding: 0 1rem; overflow-x: auto; scrollbar-width: none; }
+#filter button { flex: none; min-height: 2.75rem; padding: .3rem .9rem; border-radius: 2rem; border-color: transparent; background: none; color: var(--leise); }
+#filter [aria-pressed=true] { background: var(--text); color: var(--grund); }
+
+/* Vorrat: jede Gruppe ist ein Regalbrett */
+.gruppe { font-size: 1.05rem; font-weight: 600; margin: 1.5rem 0 .6rem; }
+ul { list-style: none; margin: 0; padding: 0; background: var(--flaeche); border-radius: 1rem; overflow: hidden; }
+li { display: flex; align-items: center; }
+li + li { border-top: 1px solid var(--linie); }
+.tage { width: 4.25rem; height: 4.25rem; margin: .5rem 0 .5rem .5rem; flex: none; border-radius: .65rem; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .78rem; font-weight: 500; line-height: 1.1; text-align: center; background: var(--zart); }
+.tage b { font: 900 2.4rem/.9 Doto, Rubik, monospace; letter-spacing: -.07em; -webkit-text-stroke: .7px currentColor; }
+.tage b.lang { font-size: 1.8rem; }
+.tage.s1, .tage.s2 { background: var(--gelb); color: var(--aufGelb); }
+.tage.s3 { background: var(--rot); color: var(--aufRot); }
+.tage.eis.s0 { background: var(--eis); color: var(--aufEis); }
+.eintrag { flex: 1; min-width: 0; align-self: stretch; background: none; border: 0; border-radius: 0; display: block; text-align: left; padding: .7rem .5rem .7rem .85rem; }
+.eintrag span { display: block; overflow-wrap: anywhere; font-size: 1.05rem; }
+.eintrag small { display: flex; gap: .3rem; align-items: flex-start; color: var(--leise); font-size: .9rem; font-weight: 400; }
+.eintrag small svg.i { width: 1rem; height: 1rem; margin-top: .15rem; }
+.eintrag:focus-visible { outline-offset: -3px; }
+.weg { width: 3rem; height: 3rem; margin-right: .6rem; padding: 0; border-radius: 50%; border: 2px solid var(--linie); color: var(--haupt); background: none; flex: none; }
+.leer { text-align: center; padding: 12vh 1rem 0; color: var(--leise); }
+.leer img { width: 6rem; height: 6rem; border-radius: 1.4rem; display: block; margin: 0 auto 1.25rem; }
+.leer strong { display: block; color: var(--text); font-size: 1.3rem; font-weight: 600; margin-bottom: .25rem; }
+.leer button { margin-top: 1.25rem; }
+.nichts { padding: 2rem 0; text-align: center; }
+.nichts p { margin-bottom: 1rem; }
+
+/* Leiste unten */
+.leiste { position: fixed; inset: auto 0 0; z-index: 1; background: var(--flaeche); padding: .4rem 1rem max(.5rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 11rem) 5rem minmax(0, 11rem); justify-content: center; align-items: center; box-shadow: 0 -1px 0 var(--linie); }
+.leiste button { border: 0; background: none; flex-direction: column; gap: .1rem; font-size: .85rem; padding: .25rem; color: var(--leise); }
+.leiste [aria-pressed=true] { color: var(--haupt); font-weight: 600; }
+.leiste #neuAuf { width: 4.25rem; height: 4.25rem; margin: -1.9rem auto 0; border-radius: 1.4rem; background: var(--haupt); color: var(--aufHaupt); box-shadow: 0 0 0 5px var(--grund); }
+#neuAuf svg.i { width: 2rem; height: 2rem; stroke-width: 2.5; }
+.symbol { position: relative; display: block; height: 1.5rem; }
+#einkaufZahl { position: absolute; left: 1rem; top: -.35rem; min-width: 1.25rem; padding: 0 .3rem; border-radius: 1rem; background: var(--gelb); color: var(--aufGelb); font-size: .75rem; line-height: 1.25rem; font-weight: 600; text-align: center; }
+#meldung { position: fixed; left: 1rem; right: 1rem; bottom: calc(6.75rem + env(safe-area-inset-bottom)); max-width: 30rem; margin: auto; z-index: 2; display: flex; align-items: center; gap: .25rem; background: var(--text); color: var(--grund); border-radius: .9rem; padding: .3rem .5rem .3rem 1rem; min-height: 3.25rem; }
+#meldung span { flex: 1; overflow-wrap: anywhere; }
+#meldung button { text-decoration: underline; text-underline-offset: .2em; }
+#meldung button:active { background: none; }
+
+/* Blätter, die von unten kommen */
+dialog { color: var(--text); background: var(--flaeche); border: 0; padding: 1.25rem 1.25rem max(1.25rem, env(safe-area-inset-bottom)); width: 100%; max-width: 32rem; max-height: 92dvh; margin: auto auto 0; border-radius: 1.4rem 1.4rem 0 0; }
+dialog::backdrop { background: rgb(8 20 42 / .55); }
+@media (min-width: 40rem) { dialog { margin: auto; border-radius: 1.4rem; } }
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]:not(#kamera) { animation: hoch .22s cubic-bezier(.2, .8, .3, 1); }
+  @keyframes hoch { from { transform: translateY(4rem); opacity: 0; } }
+}
+#formular form, #oeffnen[open], #einstellungen[open], #neu[open], #aktionen[open] { display: grid; gap: 1rem; }
+form label, #oeffnen > label, #einstellungen > label { display: grid; gap: .35rem; font-weight: 500; }
+.haken { display: flex !important; align-items: center; gap: .75rem !important; font-weight: 400 !important; min-height: 2.75rem; }
+section > p, #oeffnen p, #mindest > p, #tkHinweis, #schaetzung, #aktStand { color: var(--leise); }
+#einstellungen section { display: grid; gap: .6rem; border-top: 1px solid var(--linie); padding-top: 1rem; }
+.mitKnopf { display: flex; gap: .5rem; align-items: end; }
+.mitKnopf:not(:has(> :not([hidden]))) { display: none; }
+.mitKnopf > label { flex: 1; min-width: 0; }
+.mitKnopf > button { width: 3rem; padding: 0; flex: none; background: var(--zart); border-color: transparent; color: var(--haupt); }
+#vorschau { width: 100%; max-height: 9rem; object-fit: contain; background: #000; border-radius: .75rem; }
+#vorschlaege { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#vorschlaege:empty { display: none; }
+#frisch, #frischWahl, #tk { display: grid; gap: 1rem; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; gap: .4rem; }
+legend { font-weight: 500; padding: 0; margin-bottom: .35rem; }
+fieldset label { flex: 1; display: block; position: relative; }
+fieldset input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+fieldset span { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 3rem; padding: .3rem; background: var(--feld); border: 1px solid var(--linie); border-radius: .75rem; line-height: 1.2; }
+fieldset input:checked + span { background: var(--haupt); color: var(--aufHaupt); border-color: var(--haupt); }
+fieldset input:focus-visible + span { outline: 3px solid var(--haupt); outline-offset: 2px; }
+.anzahl { display: flex; align-items: center; gap: .25rem; font-weight: 500; }
+.anzahl span { flex: 1; }
+.anzahl button { width: 3rem; font-size: 1.35rem; padding: 0; background: var(--zart); border-color: transparent; color: var(--haupt); }
+.anzahl output { min-width: 2.75rem; text-align: center; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+
+/* Hinzufügen und Artikelmenü */
+#neu .wahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+#neu .wahl button { flex-direction: column; min-height: 6rem; padding: .6rem .25rem; line-height: 1.2; background: var(--feld); border-color: transparent; }
+#neu .wahl svg.i { color: var(--haupt); width: 1.9rem; height: 1.9rem; }
+#neu #fotoAuf { grid-column: 1 / -1; min-height: 4.75rem; flex-direction: row; gap: .9rem; font-size: 1.15rem; background: var(--haupt); color: var(--aufHaupt); }
+#neu #fotoAuf svg.i { color: inherit; }
+#aktionen .menue { display: grid; margin: 0 -1.25rem; }
+#aktionen .menue button { border: 0; border-radius: 0; background: none; justify-content: flex-start; text-align: left; gap: 1rem; padding: .7rem 1.25rem; min-height: 3.4rem; }
+#aktionen .menue button:active { background: var(--zart); }
+#aktionen .menue svg.i { color: var(--haupt); }
+#aktionen #loeschen, #aktionen #loeschen svg.i { color: var(--rot); }
+
+/* Kamera */
+#kamera { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border-radius: 0; background: #000; color: #fff; overflow: hidden; }
+#kamera video { width: 100%; height: 100%; object-fit: cover; }
+.sucher { position: absolute; left: 8%; right: 8%; top: 36%; height: 18%; border: 4px solid #ffc629; border-radius: 1rem; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .5); }
+#kamera p { position: absolute; top: 56.5%; width: 100%; text-align: center; padding: 0 1.5rem; font-weight: 500; font-size: 1.1rem; }
+.kameraleiste { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; padding: 1rem 1rem max(1.5rem, env(safe-area-inset-bottom)); }
+.kameraleiste button, .kameraleiste .knopf { background: none; color: #fff; border-color: transparent; padding-inline: .25rem; }
+#kamera #ohneBarcode { background: #fff; color: #10233f; padding-inline: 1rem; }
+#kamera :focus-visible { outline-color: #fff; }
+#kamera #ausloeser { width: 4.75rem; height: 4.75rem; border-radius: 50%; background: #fff; border: 5px solid #000; box-shadow: 0 0 0 3px #fff; }
+
+/* Einkauf */
+#einkaufForm, #mindestForm { display: flex; gap: .5rem; margin: 1rem 0; }
+#einkaufForm input, #mindestForm input { min-width: 0; flex: 1; width: auto; }
+.leerKurz { color: var(--leise); text-align: center; padding: 2rem 0; }
+.posten { padding-right: .4rem; }
+.posten label { flex: 1; min-width: 0; display: flex; align-items: center; gap: .85rem; padding: .85rem .5rem .85rem .9rem; font-weight: 400; }
+.posten span { overflow-wrap: anywhere; }
+.posten > span { flex: 1; min-width: 0; padding: .7rem .9rem; }
+.posten button { border: 0; background: none; width: 2.75rem; padding: 0; font-size: 1.2rem; color: var(--haupt); }
+.posten button.ein { width: auto; padding-inline: .8rem; font-size: .95rem; min-height: 2.75rem; background: var(--zart); }
+.posten output { min-width: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+.posten.fertig label span { text-decoration: line-through; color: var(--leise); }
+.imAngebot { display: block; width: fit-content; margin-top: .25rem; padding: .1rem .45rem; border-radius: .4rem; background: var(--gelb); color: var(--aufGelb); font-size: .85rem; line-height: 1.35; }
+.imVorrat { display: block; color: var(--leise); font-size: .9rem; }
+.posten.fertig .imAngebot { display: none; }
+#fertigeWeg { margin-top: .75rem; }
+summary { font-weight: 600; cursor: pointer; padding: .8rem 0; }
+#mindest { margin-top: 1rem; }
+#rewe { display: grid; gap: .6rem; margin-top: 1rem; }
+#rewe .gruppe { margin: 0; }
+#angebotSuche { margin-bottom: .6rem; }
+.angebot { padding-left: .9rem; }
+.angebot div { flex: 1; min-width: 0; padding: .7rem 0; overflow-wrap: anywhere; }
+.angebot small { display: block; color: var(--leise); font-size: .87rem; }
+.angebot b { display: block; font-weight: 600; }
+.angebot button { border: 0; background: none; color: var(--haupt); font-size: 1.5rem; width: 3rem; padding: 0; }
