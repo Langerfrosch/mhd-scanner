@@ -1,0 +1,33 @@
+name: REWE-Angebote holen
+
+on:
+  schedule:
+    - cron: '23 6 * * 1,4' # montags und donnerstags, 6:23 Uhr UTC
+  workflow_dispatch: # Knopf "Run workflow"
+
+permissions:
+  contents: write
+
+concurrency: angebote
+
+jobs:
+  holen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright@1.66.0
+      - run: npx playwright install --with-deps chromium
+      - run: node automatik/angebote.mjs
+      - name: Angebote speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add angebote.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Angebote aktualisiert"
+          git pull --rebase
+          git push
