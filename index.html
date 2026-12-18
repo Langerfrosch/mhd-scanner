@@ -16,11 +16,15 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-vorrat" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M5 10h14M8.5 5.5v1.8M8.5 13v3"/></symbol><symbol id="i-einkauf" viewBox="0 0 24 24"><path d="M3 9h18l-2 10.5a2 2 0 0 1-2 1.5H7a2 2 0 0 1-2-1.5zM8 9l3-6M16 9l-3-6M10 13v4M14 13v4"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-zahnrad" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol><symbol id="i-haken" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7.5 8v8M11 8v8M13.5 8v8M16.5 8v8"/></symbol><symbol id="i-frisch" viewBox="0 0 24 24"><path d="M12 7.5c-2-1.6-7-1.4-7 4.3C5 17 8.500 21 10.300 21c.8 0 1-.5 1.700-.5s.9.500 1.700.500C15.500 21 19 17 19 11.800c0-5.700-5-5.900-7-4.300zM12 7.500c0-2.500 1.200-4 3.500-4.500"/></symbol><symbol id="i-eis" viewBox="0 0 24 24"><path d="M12 2.500v19M3.800 7.200l16.400 9.600M20.200 7.200L3.800 16.800M9.500 4.500L12 7l2.500-2.500M9.500 19.500L12 17l2.500 2.500"/></symbol><symbol id="i-stift" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500a2 2 0 0 1 3 0l.500.500a2 2 0 0 1 0 3L8.500 19z"/></symbol><symbol id="i-kamera" viewBox="0 0 24 24"><path d="M4 7.500h3.500L9 5h6l1.500 2.500H20a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 18V9A1.500 1.500 0 0 1 4 7.500z"/><circle cx="12" cy="13" r="3.500"/></symbol><symbol id="i-offen" viewBox="0 0 24 24"><path d="M6 10l1.500 11h9L18 10M4.500 10h15M8 6.500L16.500 3"/></symbol><symbol id="i-weg" viewBox="0 0 24 24"><path d="M4 6.500h16M9 6.500V4h6v2.500M6.500 6.500l1 14h9l1-14M10.500 11v5.500M13.500 11v5.500"/></symbol><symbol id="i-doppelt" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="12" height="12" rx="2"/><path d="M15.500 5V5A1.500 1.500 0 0 0 14 3.500H5A1.500 1.500 0 0 0 3.500 5v9A1.500 1.500 0 0 0 5 15.500"/></symbol><symbol id="i-uhr" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></symbol></svg>
 <header>
   <h1 id="lage">MHD-Scanner</h1>
+  <div class="oben">
+  <button id="neuAuf" class="leise" aria-label="Artikel hinzufügen"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
   <button id="einstellungenAuf" class="leise" aria-label="Einstellungen"><svg class="i" aria-hidden="true"><use href="#i-zahnrad"/></svg></button>
+  </div>
 </header>
 <main>
   <button id="syncHinweis" hidden></button>
   <div id="vorrat">
+  <button id="stapelHinweis" class="haupt" hidden></button>
   <input id="suche" type="search" aria-label="Vorrat durchsuchen" placeholder="Vorrat durchsuchen" hidden>
   <div id="filter" role="group" aria-label="Anzeigen" hidden>
     <button data-filter="alle">Alles</button>
@@ -32,7 +36,7 @@
   </div>
   <div id="einkauf" hidden>
     <form id="einkaufForm">
-      <input id="einkaufName" list="namen" maxlength="80" autocomplete="off" aria-label="Was brauchst du?" placeholder="Was brauchst du?">
+      <input id="einkaufName" list="namenKauf" maxlength="80" autocomplete="off" aria-label="Was brauchst du?" placeholder="Was brauchst du?">
       <button type="submit" class="haupt">Hinzufügen</button>
     </form>
     <div id="einkaufListe"></div>
@@ -41,7 +45,7 @@
       <summary>Mindestbestand</summary>
       <p>Fällt der Vorrat darunter, kommt der Artikel von selbst auf die Liste.</p>
       <form id="mindestForm">
-        <input id="mindestName" list="namen" maxlength="80" autocomplete="off" aria-label="Was soll immer da sein?" placeholder="Was soll immer da sein?">
+        <input id="mindestName" list="namenKauf" maxlength="80" autocomplete="off" aria-label="Was soll immer da sein?" placeholder="Was soll immer da sein?">
         <button type="submit">Hinzufügen</button>
       </form>
       <div id="mindestListe"></div>
@@ -62,7 +66,7 @@
 </main>
 <nav class="leiste" aria-label="Ansicht">
   <button id="reiterVorrat" aria-pressed="true"><span class="symbol"><svg class="i" aria-hidden="true"><use href="#i-vorrat"/></svg></span>Vorrat</button>
-  <button id="neuAuf" aria-label="Artikel hinzufügen"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+  <button id="scanAuf" aria-label="Artikel scannen"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg></button>
   <button id="reiterEinkauf" aria-pressed="false"><span class="symbol"><svg class="i" aria-hidden="true"><use href="#i-einkauf"/></svg><span id="einkaufZahl" hidden></span></span>Einkauf</button>
 </nav>
 <div id="meldung" role="status" hidden><span></span><button id="nachkaufen" class="leise" hidden>Nachkaufen</button><button class="leise">Rückgängig</button></div>
@@ -98,15 +102,44 @@
 <dialog id="kamera" aria-label="Kamera">
   <video playsinline muted></video>
   <div class="sucher"></div>
+  <div id="schritte" aria-hidden="true">
+    <span id="schrittBarcode"><svg class="i" aria-hidden="true"><use href="#i-scan"/></svg><svg class="i" aria-hidden="true"><use href="#i-haken"/></svg>Barcode</span>
+    <span id="schrittDatum"><svg class="i" aria-hidden="true"><use href="#i-uhr"/></svg>Datum</span>
+  </div>
   <p id="kameraText" role="status"></p>
+  <div id="scanLetzter" hidden>
+    <div><b id="scanName"></b><span id="scanDatum"></span></div>
+    <button id="scanNochmal">Datum neu</button>
+  </div>
+  <button id="ergebnis" hidden>
+    <svg class="i" aria-hidden="true"><use href="#i-haken"/></svg>
+    <span id="blitzName"></span>
+    <span id="blitzDatum"></span>
+    <strong>Nächstes Produkt</strong>
+  </button>
+  <button id="licht" aria-pressed="false" hidden>Licht</button>
   <div class="kameraleiste">
     <button id="kameraZu">Abbrechen</button>
     <button id="ausloeser" aria-label="Foto aufnehmen"></button>
     <button id="ohneBarcode">Ohne Barcode</button>
+    <button id="spaeter">Datum später</button>
     <label class="knopf" for="datei">Aus Galerie</label>
   </div>
 </dialog>
 <input id="datei" type="file" accept="image/*">
+
+<dialog id="pruefen" aria-labelledby="pruefTitel">
+  <h2 id="pruefTitel" tabindex="-1" autofocus>Datum prüfen, Menge angeben</h2>
+  <p id="pruefStand" role="status"></p>
+  <ul id="pruefListe"></ul>
+  <div class="fuss">
+    <div class="knoepfe">
+      <button id="pruefZu">Später</button>
+      <button id="pruefWeiter">Weiter scannen</button>
+    </div>
+    <button id="pruefJa" class="haupt"></button>
+  </div>
+</dialog>
 
 <dialog id="formular" aria-labelledby="formTitel">
   <form method="dialog">
@@ -114,7 +147,11 @@
     <img id="vorschau" alt="Aufgenommenes Datum" hidden>
     <p id="lesestand" role="status" hidden></p>
     <div id="frisch">
-      <label>Sorte <select id="sorte"></select></label>
+      <div id="sorteFeld">
+        <label>Obst oder Gemüse <input id="sorteSuche" type="text" role="combobox" aria-expanded="false" aria-controls="sorteListe" aria-autocomplete="list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="80" placeholder="z. B. Tomate"></label>
+        <div id="sorteListe" role="listbox" aria-label="Vorschläge" hidden></div>
+        <select id="sorte" hidden aria-hidden="true" tabindex="-1"></select>
+      </div>
       <div id="frischWahl">
       <fieldset>
         <legend>Reife heute</legend>
@@ -147,6 +184,7 @@
     </div>
     <div id="vorschlaege"></div>
     <datalist id="namen"></datalist>
+    <datalist id="namenKauf"></datalist>
     <div class="anzahl" role="group" aria-labelledby="anzahlTitel">
       <span id="anzahlTitel">Stückzahl</span>
       <button type="button" id="weniger" aria-label="Eins weniger">−</button>
@@ -159,7 +197,6 @@
       <output id="mindestZahl">0</output>
       <button type="button" id="mindestMehr" aria-label="Mindestbestand eins mehr">+</button>
     </div>
-    <label class="haken"><input id="kalender" type="checkbox"> Erinnerung auch in den Kalender</label>
     <div class="knoepfe">
       <button type="button" id="formZu">Abbrechen</button>
       <button type="submit" class="haupt">Speichern</button>
@@ -181,14 +218,9 @@
   <h2 id="einTitel">Einstellungen</h2>
   <label>Tage vorher erinnern <input id="vorlauf" type="number" min="0" max="60" inputmode="numeric"></label>
   <section>
-    <h3>Benachrichtigungen</h3>
+    <h3>Erinnerungen</h3>
     <p id="meldeStand"></p>
-    <button id="erlauben">Benachrichtigungen einschalten</button>
-  </section>
-  <section>
-    <h3>Kalender</h3>
-    <p>Der Kalender erinnert dich auch, wenn die App geschlossen ist.</p>
-    <button id="alleKalender">Alle Artikel als Kalenderdatei</button>
+    <button id="erlauben">Erinnerungen einschalten</button>
   </section>
   <section>
     <h3>Auf GitHub speichern</h3>
@@ -230,7 +262,9 @@
 <script src="barcode.js" defer></script>
 <script src="app.js" defer></script>
 <script src="angebote.js" defer></script>
+<script src="stapel.js" defer></script>
 <script src="einkauf.js" defer></script>
+<script src="push.js" defer></script>
 <script src="sync.js" defer></script>
 </body>
 </html>

@@ -15,16 +15,18 @@ Kein eigener Server, keine Kosten. Fotos und Liste bleiben auf deinem Gerät, od
 - **Android (Chrome):** Adresse öffnen, Menü → *Zum Startbildschirm hinzufügen* → *Installieren*.
 - **iPhone (Safari):** Adresse öffnen, Teilen → *Zum Home-Bildschirm*.
 
-Danach in der App unter **Einstellungen** die Benachrichtigungen einschalten.
+Danach in der App unter **Einstellungen** die Erinnerungen einschalten.
 
-## Wie die Erinnerungen funktionieren
+## Erinnerungen einrichten
 
-| Weg | Wann |
-|---|---|
-| Kalender | Pünktlich um 9 Uhr, auch bei geschlossener App. Beim Speichern entsteht eine `.ics`-Datei, die du antippst und in den Kalender übernimmst. |
-| Benachrichtigung | Beim Öffnen der App. In Chrome auf Android, wenn installiert, auch im Hintergrund; den Zeitpunkt bestimmt Chrome. |
+Erinnerungen kommen nur von der App. Damit sie auch ankommen, wenn die App geschlossen ist, verschickt sie dein privates Daten-Repository einmal am Tag gegen 7 Uhr (Sommerzeit 8 Uhr). Auf dem iPhone brauchst du iOS 16.4 oder neuer, und die App muss auf dem Home-Bildschirm liegen.
 
-Wenn du einen Artikel erledigst oder sein Datum änderst, bleibt ein schon übernommener Kalendertermin bestehen.
+1. Richte zuerst „Daten auf GitHub speichern“ ein (siehe unten).
+2. Öffne die App, dann **Einstellungen → Erinnerungen einschalten** und erlaube die Mitteilungen.
+3. Lege im Repository `mhd-daten` über **Add file → Create new file** die Datei `.github/workflows/erinnern.yml` an und füge den Inhalt von `automatik/erinnern.yml` ein.
+4. **Actions → Erinnerungen senden → Run workflow**. Kurz darauf sollte eine Nachricht auf dem Handy erscheinen.
+
+Ohne GitHub erinnert die App nur, wenn du sie öffnest. Die Datei `push.json` enthält die Adresse deines Handys für Nachrichten und den Schlüssel dazu, deshalb muss das Daten-Repository privat bleiben.
 
 ## Barcode
 
@@ -36,7 +38,7 @@ Im Formular stellst du mit + und − die Stückzahl ein. In der Liste zieht der 
 
 ## Obst und Gemüse
 
-Über „Obst & Gemüse“ wählst du Sorte, Reife und Lagerort, und die App schätzt, wie lange die Ware gut bleibt. Bei Unreifem rechnet sie die Reifezeit dazu. Ist etwas früher reif, tippe den Artikel an und wähle „Ist jetzt reif“. Die Schätzwerte stehen in `frisch.js` und lassen sich dort ändern.
+Über „Obst & Gemüse“ tippst du die ersten Buchstaben, z. B. „to“ für Tomate, und wählst aus den Vorschlägen. Was nicht in der Liste steht, trägst du mit eigenem Namen ein. Dann wählst du Reife und Lagerort, und die App schätzt, wie lange die Ware gut bleibt. Bei Unreifem rechnet sie die Reifezeit dazu. Ist etwas früher reif, tippe den Artikel an und wähle „Ist jetzt reif“. Die Schätzwerte stehen in `frisch.js` und lassen sich dort ändern.
 
 ## Tiefkühler
 
@@ -68,7 +70,7 @@ Das Repository ist öffentlich, also auch `angebote.json`. Deine Einkaufsliste b
 
 ## Bedienung
 
-Unten wechselst du zwischen Vorrat und Einkauf, mit dem Plus fügst du etwas hinzu. Der runde Haken heißt „verbraucht“. Ein Tipp auf einen Artikel öffnet alles Weitere: geöffnet, einfrieren, bearbeiten, löschen.
+Unten wechselst du zwischen Vorrat und Einkauf, in der Mitte startest du das Scannen. Der runde Haken heißt „verbraucht“. Ein Tipp auf einen Artikel öffnet alles Weitere: geöffnet, einfrieren, bearbeiten, löschen.
 
 ## Daten auf GitHub speichern
 
@@ -78,17 +80,32 @@ Unten wechselst du zwischen Vorrat und Einkauf, mit dem Plus fügst du etwas hin
 
 Gespeichert werden Vorrat, Einkaufsliste, Mindestbestände und gelernte Barcode-Namen in der Datei `vorrat.json`. Fotos bleiben auf dem Gerät. Der Token liegt nur im Speicher der App. Trage ihn niemals in eine Datei dieses öffentlichen Repositorys ein.
 
+## Schnell scannen
+
+1. Unten in der Mitte auf den **Scan-Knopf** tippen. Barcode in den Rahmen halten, dann das Datum. Beides wird von selbst erkannt und mit einem Ton bestätigt.
+2. Ist beides erkannt, wird der Bildschirm eine Sekunde grün: „Nächstes Produkt“. Dann geht es von selbst weiter. Oben steht das letzte Produkt mit „Datum neu“, falls es falsch gelesen wurde.
+3. Ist ein Datum nicht lesbar, „Datum später“ antippen. Das Foto bleibt erhalten.
+4. **Fertig** antippen, Kühlschrank zu, die Daten prüfen, bei jedem Produkt die Menge einstellen und alles zusammen speichern.
+
+Das Plus oben ist für alles ohne Scannen: Obst und Gemüse, Tiefkühler und Eintippen.
+
+## Datum ohne Jahr
+
+Steht nur Tag und Monat auf der Packung, ergänzt die App das Jahr: Es gilt das nächste Mal, dass dieser Tag kommt. Am 27.11.2026 wird aus 02.05. also der 02.05.2027. War der Tag erst in den letzten 31 Tagen, hält die App den Artikel für abgelaufen und bietet das nächste Jahr zum Antippen an.
+
 ## Dateien
 
 - `datum.js` findet das Datum im erkannten Text
 - `ocr.js` bereitet das Foto auf und startet die Texterkennung
 - `barcode.js` liest den Barcode und sucht den Namen
+- `stapel.js` Scannen am Stück und gemeinsames Prüfen
 - `speicher.js` Datenbank und Benachrichtigungen
 - `app.js`, `index.html`, `stil.css` Oberfläche
 - `angebote.js`, `einkauf.js` Einkaufsliste und Abgleich mit Angeboten
 - `automatik/angebote.mjs` holt die Angebote auf GitHub
 - `icon*.png`, `icon.svg` App-Symbol, `badge-96.png` Symbol in der Statusleiste
 - `schrift/` [Rubik](https://github.com/googlefonts/rubik) und [Doto](https://github.com/oliverlalan/Doto) (OFL)
+- `push.js` meldet das Handy für Erinnerungen an, `automatik/erinnern.yml` verschickt sie
 - `sync.js` speichert die Daten auf GitHub
 - `sw.js` Offline-Betrieb und Prüfung im Hintergrund
 - `ocr/` [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0)

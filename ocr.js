@@ -62,23 +62,46 @@
     return c;
   }
 
+  const aufbereitungen = (canvas, breite) => [
+    () => bereite(skaliere(canvas, breite)),
+    () => bereite(skaliere(skaliere(canvas, breite * 0.35), breite)), // verbindet Punktdruck
+    () => bereite(skaliere(skaliere(canvas, breite * 0.55), breite), { invers: true }),
+    () => bereite(skaliere(skaliere(canvas, breite * 0.35), breite), { lokal: true }),
+  ];
+
+  // Reicht das Datum bis an den Bildrand, kann eine Ziffer fehlen: aus 25.02. würde unbemerkt 05.02.
+  function amRand(data, datum, breite) {
+    const zeilen = data.lines || [];
+    const zeile = zeilen.find((z) => Datum.findeDaten(z.text).some((f) => f.datum === datum));
+    const worte = (zeile ? [zeile] : zeilen).flatMap((z) => z.words).filter((x) => /\d/.test(x.text));
+    return worte.some(({ bbox: b }) => {
+      const abstand = Math.max(25, (b.y1 - b.y0) * 0.8); // gut eine Ziffer breit
+      return b.x0 < abstand || b.x1 > breite - abstand;
+    });
+  }
+
+  // Ein einzelnes Kamerabild lesen. Jedes Bild bekommt eine andere Aufbereitung, abgestimmt wird über mehrere Bilder.
+  async function leseBild(canvas, runde) {
+    const w = await worker();
+    await w.setParameters({ tessedit_pageseg_mode: '6', user_defined_dpi: '150' });
+    const { data } = await w.recognize(aufbereitungen(canvas, 1000)[runde % 4]());
+    const funde = Datum.findeDaten(data.text);
+    return { funde, angeschnitten: funde.length > 0 && amRand(data, funde[0].datum, 1000) };
+  }
+
   // Mehrere Aufbereitungen lesen; fertig, sobald zwei dasselbe Datum liefern und keine widerspricht.
   async function leseDatum(canvas, ausschnitt) {
     const w = await worker();
     const breite = ausschnitt ? 1000 : Math.min(1800, Math.max(1000, canvas.width));
-    const versuche = [
-      () => bereite(skaliere(canvas, breite)),
-      () => bereite(skaliere(skaliere(canvas, breite * 0.35), breite)), // verbindet Punktdruck
-      () => bereite(skaliere(skaliere(canvas, breite * 0.55), breite), { invers: true }),
-      () => bereite(skaliere(skaliere(canvas, breite * 0.35), breite), { lokal: true }),
-    ];
+    const versuche = aufbereitungen(canvas, breite);
     await w.setParameters({ tessedit_pageseg_mode: ausschnitt ? '6' : '11', user_defined_dpi: '150' });
     const stimmen = new Map();
     const start = Date.now();
     for (const v of versuche) {
       const { data } = await w.recognize(v());
       for (const f of Datum.findeDaten(data.text)) {
-        const s = stimmen.get(f.datum) || { datum: f.datum, punkte: 0, anzahl: 0 };
+        const s = stimmen.get(f.datum) || { datum: f.datum, punkte: 0, anzahl: 0, ohneJahr: true };
+        if (f.ohneJahr) s.anderes = f.anderes; else s.ohneJahr = false;
         s.punkte += f.punkte; s.anzahl++;
         stimmen.set(f.datum, s);
       }
@@ -88,5 +111,5 @@
     }
     return [...stimmen.values()].sort((a, b) => b.punkte - a.punkte || b.datum.localeCompare(a.datum));
   }
-  window.Ocr = { leseDatum, vorladen: () => worker().catch(() => {}), skaliere };
+  window.Ocr = { leseDatum, leseBild, vorladen: () => worker().catch(() => {}), skaliere };
 })();

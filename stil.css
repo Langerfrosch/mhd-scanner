@@ -37,7 +37,9 @@ input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; poin
 header, main { max-width: 40rem; margin: auto; padding-inline: 1rem; }
 header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-top: max(1.25rem, env(safe-area-inset-top)); }
 header h1 { padding-top: .35rem; }
-#einstellungenAuf { padding: 0; width: 3rem; margin-right: -.6rem; color: var(--leise); }
+.oben { display: flex; flex: none; margin-right: -.6rem; }
+.oben button { padding: 0; width: 3rem; color: var(--leise); }
+.oben #neuAuf { color: var(--haupt); }
 main { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
 #suche, #einkaufForm input, #mindestForm input, #rewe select, #angebotSuche { background: var(--flaeche); border-color: transparent; }
 #suche { margin-top: 1rem; }
@@ -73,8 +75,8 @@ li + li { border-top: 1px solid var(--linie); }
 .leiste { position: fixed; inset: auto 0 0; z-index: 1; background: var(--flaeche); padding: .4rem 1rem max(.5rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 11rem) 5rem minmax(0, 11rem); justify-content: center; align-items: center; box-shadow: 0 -1px 0 var(--linie); }
 .leiste button { border: 0; background: none; flex-direction: column; gap: .1rem; font-size: .85rem; padding: .25rem; color: var(--leise); }
 .leiste [aria-pressed=true] { color: var(--haupt); font-weight: 600; }
-.leiste #neuAuf { width: 4.25rem; height: 4.25rem; margin: -1.9rem auto 0; border-radius: 1.4rem; background: var(--haupt); color: var(--aufHaupt); box-shadow: 0 0 0 5px var(--grund); }
-#neuAuf svg.i { width: 2rem; height: 2rem; stroke-width: 2.5; }
+.leiste #scanAuf { width: 4.25rem; height: 4.25rem; margin: -1.9rem auto 0; border-radius: 1.4rem; background: var(--haupt); color: var(--aufHaupt); box-shadow: 0 0 0 5px var(--grund); }
+#scanAuf svg.i { width: 2.1rem; height: 2.1rem; }
 .symbol { position: relative; display: block; height: 1.5rem; }
 #einkaufZahl { position: absolute; left: 1rem; top: -.35rem; min-width: 1.25rem; padding: 0 .3rem; border-radius: 1rem; background: var(--gelb); color: var(--aufGelb); font-size: .75rem; line-height: 1.25rem; font-weight: 600; text-align: center; }
 #meldung { position: fixed; left: 1rem; right: 1rem; bottom: calc(6.75rem + env(safe-area-inset-bottom)); max-width: 30rem; margin: auto; z-index: 2; display: flex; align-items: center; gap: .25rem; background: var(--text); color: var(--grund); border-radius: .9rem; padding: .3rem .5rem .3rem 1rem; min-height: 3.25rem; }
@@ -167,3 +169,62 @@ summary { font-weight: 600; cursor: pointer; padding: .8rem 0; }
 #syncForm, #syncAn { display: grid; gap: .75rem; }
 #syncAn p { color: var(--leise); overflow-wrap: anywhere; }
 #syncHinweis { width: 100%; margin-top: 1rem; background: var(--rot); color: var(--aufRot); border: 0; text-align: left; justify-content: flex-start; }
+
+/* Scannen am Stück */
+#scanLetzter { position: absolute; left: 1rem; right: 1rem; top: max(1rem, env(safe-area-inset-top)); display: flex; align-items: center; gap: .4rem; background: #fff; color: #10233f; border-radius: 1rem; padding: .5rem .5rem .5rem .9rem; }
+#scanLetzter div { flex: 1; min-width: 0; line-height: 1.25; }
+#scanLetzter b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#scanLetzter span { display: block; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#scanLetzter button { flex: none; border: 0; background: #d8e5fb; color: #1447b8; padding-inline: .7rem; font-size: .92rem; }
+#kamera:not([data-modus=barcode]) #scanLetzter { display: none; }
+/* Eine Sekunde ganz grün: erkannt, das nächste Produkt bitte */
+#ergebnis { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; border: 0; border-radius: 0; flex-direction: column; gap: .35rem; padding: 2rem; background: #0b7a4b; color: #fff; font-weight: 500; font-size: 1.15rem; }
+#ergebnis:active { background: #0b7a4b; }
+#ergebnis svg.i { width: 7rem; height: 7rem; stroke-width: 2.5; }
+#ergebnis #blitzName { font-size: 1.5rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; max-width: 100%; }
+#ergebnis strong { font-size: 2.3rem; line-height: 1.1; font-weight: 700; margin-top: 2rem; }
+#licht { position: absolute; right: 1rem; top: calc(5.25rem + max(0rem, env(safe-area-inset-top) - 1rem)); background: rgb(0 0 0 / .55); color: #fff; border-color: #fff; }
+#licht[aria-pressed=true] { background: #ffc629; color: #10233f; border-color: #ffc629; }
+/* Barcode = blau, Datum = gelb: Rahmen, Umgebung und Beschriftung wechseln gemeinsam die Farbe */
+.sucher { border-width: 6px; transition: border-color .15s, box-shadow .15s; }
+#kamera[data-modus=barcode] .sucher { border-color: #5c9dff; box-shadow: 0 0 0 100vmax rgb(8 34 110 / .62); }
+#kamera[data-modus=datum] .sucher { border-color: #ffc629; box-shadow: 0 0 0 100vmax rgb(92 62 0 / .62); height: 14%; top: 38%; }
+#schritte { position: absolute; left: 8%; right: 8%; bottom: calc(64% + .9rem); display: flex; gap: .5rem; }
+#schritte span { flex: 1; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3.25rem; border-radius: .9rem; font-size: 1.2rem; font-weight: 600; background: rgb(0 0 0 / .5); color: rgb(255 255 255 / .75); }
+#kamera[data-modus=barcode] #schrittBarcode { background: #1447b8; color: #fff; box-shadow: 0 0 0 2px #5c9dff; }
+#kamera[data-modus=datum] #schrittDatum { background: #ffc629; color: #10233f; }
+#schrittBarcode svg:nth-of-type(2), #schrittBarcode.da svg:nth-of-type(1) { display: none; }
+#schrittBarcode.da svg:nth-of-type(2) { display: block; }
+#schrittBarcode.da { color: #fff !important; }
+#kamera #spaeter { background: rgb(0 0 0 / .55); border-color: #fff; padding-inline: 1rem; }
+#kameraZu { font-weight: 600; }
+#stapelHinweis { width: 100%; margin-top: 1rem; }
+#pruefen[open] { display: grid; gap: .9rem; }
+#pruefStand { color: var(--leise); }
+#pruefListe { background: none; border-radius: 0; display: grid; gap: .75rem; overflow: visible; }
+.karte { display: grid; gap: .5rem; align-items: stretch; padding: .75rem; border: 1px solid var(--linie) !important; border-radius: 1rem; }
+.karte.offen { border: 2px solid var(--rot) !important; }
+.karte img { width: 100%; max-height: 6.5rem; object-fit: cover; border-radius: .6rem; background: #000; }
+.karte .tipp { font-size: .92rem; background: var(--gelb); color: var(--aufGelb); padding: .35rem .6rem; border-radius: .5rem; }
+.karte .reihe { display: flex; align-items: center; gap: .25rem; }
+.karte .reihe button { width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.25rem; background: var(--zart); border-color: transparent; color: var(--haupt); flex: none; }
+.karte output { min-width: 2rem; text-align: center; }
+.karte .haken { flex: 1; gap: .6rem !important; }
+.karte .reihe .weg { margin: 0; color: var(--rot); background: none; }
+.fuss { position: sticky; bottom: -1.25rem; display: grid; gap: .5rem; background: var(--flaeche); padding: .75rem 0 1.25rem; margin-bottom: -1.25rem; box-shadow: 0 -1px 0 var(--linie); }
+#kamera #kameraZu.voll { background: #ffc629; color: #10233f; }
+#pruefTitel:focus { outline: none; }
+
+/* Sorte suchen */
+#sorteListe { margin-top: .4rem; max-height: 15.5rem; overflow-y: auto; border: 1px solid var(--linie); border-radius: .75rem; background: var(--feld); overscroll-behavior: contain; }
+#sorteListe button { width: 100%; justify-content: space-between; text-align: left; border: 0; border-radius: 0; background: none; min-height: 3rem; font-size: 1.05rem; }
+#sorteListe button + button { border-top: 1px solid var(--linie); }
+#sorteListe small { color: var(--leise); font-weight: 400; font-size: .85rem; }
+#sorteListe [aria-selected=true], #sorteListe button:active { background: var(--zart); }
+#sorteListe .eigene { color: var(--haupt); }
+/* Solange man sucht, nur Feld, Vorschläge und Abbrechen: Platz für die Tastatur */
+#formular:has(#sorteListe:not([hidden])) :is(#frischWahl, .haken, .mitKnopf, .anzahl, #tk, #tkHinweis, .knoepfe [type=submit]) { display: none !important; }
+#sorteListe { max-height: min(22rem, 45dvh); }
+/* ... und das Blatt sitzt oben, sonst liegt am Handy die Tastatur über den Vorschlägen */
+#formular:has(#sorteListe:not([hidden])) { margin: 0 auto auto; border-radius: 0 0 1.4rem 1.4rem; padding-top: max(1.25rem, env(safe-area-inset-top)); animation: none; }
+#sorteListe { max-height: min(19rem, 34dvh); }

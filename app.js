@@ -22,10 +22,10 @@ async function zeichne() {
   ziel.replaceChildren();
   if (!artikel.length) {
     const p = el('div', 'leer');
-    const bild = el('img'), b = el('button', 'haupt', 'Ersten Artikel hinzufügen');
+    const bild = el('img'), b = el('button', 'haupt', 'Ersten Artikel scannen');
     bild.src = 'icon.svg';
     bild.alt = '';
-    b.onclick = () => $('neu').showModal();
+    b.onclick = () => oeffneKamera('barcode', false);
     p.append(bild, el('strong', '', 'Dein Vorrat ist noch leer'), 'Scanne einen Artikel, dann erinnert dich die App rechtzeitig.', el('br'), b);
     ziel.append(p);
   }
@@ -42,7 +42,10 @@ async function zeichne() {
     ul.append(...teil.map(zeile));
     ziel.append(el('h2', 'gruppe', titel), ul);
   }
-  $('namen').replaceChildren(...[...new Set(artikel.filter((a) => !a.frisch).map((a) => a.name))].map((n) => { const o = el('option'); o.value = n; return o; }));
+  const namen = [...new Set(artikel.filter((a) => !a.frisch).map((a) => a.name))];
+  const optionen = (l) => l.map((n) => { const o = el('option'); o.value = n; return o; });
+  $('namen').replaceChildren(...optionen(namen));
+  $('namenKauf').replaceChildren(...optionen([...new Set([...namen, ...Object.keys(Frisch.OBST), ...Object.keys(Frisch.GEMUESE)])]));
 }
 function el(tag, klasse, text) {
   const e = document.createElement(tag);
@@ -185,12 +188,15 @@ async function aktualisiere() {
 }
 
 /* ---------- Kamera ---------- */
-// Ablauf: erst Barcode (überspringbar), dann Datum. Aus dem Formular heraus nur eins von beiden.
+// Barcode und Datum werden von selbst erkannt. Danach wird der Bildschirm kurz grün,
+// und das nächste Produkt ist dran, bis man auf „Fertig“ tippt (siehe stapel.js).
+// Aus dem Formular heraus wird nur eins von beiden gelesen.
 let modus = null, code = null, fuerFormular = false;
 
 async function oeffneKamera(start, ausFormular) {
   fuerFormular = ausFormular;
-  if (!ausFormular) code = null;
+  if (!ausFormular) { code = null; Stapel.beginne(); }
+  if (ausFormular) { $('kameraZu').textContent = 'Abbrechen'; $('kameraZu').classList.remove('voll'); }
   if (start === 'datum' || !ausFormular) Ocr.vorladen();
   $('kamera').showModal();
   setzeModus(start);
@@ -202,21 +208,31 @@ async function oeffneKamera(start, ausFormular) {
     const v = $('kamera').querySelector('video');
     v.srcObject = s;
     await v.play();
-    sucheBarcode(s);
+    const licht = s.getVideoTracks()[0].getCapabilities?.().torch;
+    $('licht').hidden = !licht;
+    $('licht').setAttribute('aria-pressed', false);
+    if (modus === 'barcode') sucheBarcode(s); else sucheDatum(s);
   } catch (f) {
     if ($('kamera').open) $('kameraText').textContent = 'Kein Zugriff auf die Kamera. Erlaube ihn in den Browser-Einstellungen oder nimm ein Foto über „Aus Galerie“.';
   }
 }
 function setzeModus(m) {
   modus = m;
-  $('ausloeser').hidden = m !== 'datum';
+  $('ausloeser').hidden = m !== 'datum' || !fuerFormular;
+  $('spaeter').hidden = m !== 'datum' || fuerFormular;
   $('ohneBarcode').hidden = m !== 'barcode' || fuerFormular;
-  $('kameraText').textContent = m === 'barcode' ? 'Barcode in den Rahmen halten'
-    : code && !fuerFormular ? 'Barcode erkannt. Jetzt das Datum in den Rahmen nehmen' : 'Nur das Datum in den Rahmen nehmen';
+  $('kamera').dataset.modus = m;
+  $('ergebnis').hidden = m !== 'ergebnis';
+  if (m === 'ergebnis') return;
+  $('kameraText').textContent = m === 'barcode' ? 'Barcode in den blauen Rahmen halten' : 'Datum in den gelben Rahmen halten';
+  // Aus dem Formular heraus gibt es nur einen Schritt
+  $('schrittBarcode').hidden = fuerFormular && m !== 'barcode';
+  $('schrittDatum').hidden = fuerFormular && m !== 'datum';
+  $('schrittBarcode').classList.toggle('da', m === 'datum' && !!code);
 }
 // Liest laufend mit; erst zwei gleiche Ergebnisse hintereinander zählen.
 async function sucheBarcode(s) {
-  let letzter = null;
+  let letzter = null, gleiche = 0;
   while (strom === s && modus === 'barcode') {
     let c = null;
     const bild = ausschnittAusVideo();
@@ -227,6 +243,11 @@ async function sucheBarcode(s) {
       return;
     }
     if (strom !== s || modus !== 'barcode') return;
+    if (!fuerFormular) {
+      const neu = Stapel.darf(c);
+      if (!neu && ++gleiche === 8) $('kameraText').textContent = 'Den hast du schon. Wie viele es sind, gibst du am Ende an.';
+      if (!neu) c = null;
+    }
     if (c && c === letzter) return barcodeGefunden(c);
     letzter = c;
     await new Promise((ok) => setTimeout(ok, 120));
@@ -234,13 +255,74 @@ async function sucheBarcode(s) {
 }
 function barcodeGefunden(c) {
   code = c;
-  navigator.vibrate?.(60);
-  if (fuerFormular) { $('kamera').close(); fuelleName(true); } else setzeModus('datum');
+  if (fuerFormular) { navigator.vibrate?.(60); $('kamera').close(); fuelleName(true); return; }
+  Stapel.neuesProdukt(c);
+  setzeModus('datum');
+  if (strom) sucheDatum(strom);
+}
+let bisher = []; // Stand der Abstimmung, falls man das Datum überspringt
+// Nimmt laufend Bilder auf, bis mehrere unabhängig dasselbe Datum ergeben.
+async function sucheDatum(s) {
+  const stimmen = new Map(), start = Date.now();
+  bisher = [];
+  for (let runde = 0; strom === s && modus === 'datum'; runde++) {
+    const bild = ausschnittAusVideo();
+    if (!bild) { await new Promise((ok) => setTimeout(ok, 100)); continue; }
+    let f, angeschnitten;
+    try { ({ funde: [f], angeschnitten } = await Ocr.leseBild(bild, runde)); }
+    catch (e) {
+      console.error(e);
+      if (modus === 'datum') $('kameraText').textContent = 'Die Texterkennung konnte nicht geladen werden. Trag das Datum später ein.';
+      return;
+    }
+    if (strom !== s || modus !== 'datum') return;
+    if (angeschnitten) $('kameraText').textContent = 'Das ganze Datum in den Rahmen, mit etwas Rand';
+    else if (f) {
+      const x = stimmen.get(f.datum) || { ...f, anzahl: 0 };
+      x.anzahl++;
+      if (f.punkte > x.punkte) Object.assign(x, f);
+      stimmen.set(f.datum, x);
+      bisher = [...stimmen.values()].sort((a, b) => b.anzahl - a.anzahl || b.punkte - a.punkte);
+      const [a, b] = bisher, noetig = a.punkte >= 70 ? 2 : 3; // Datum ohne Tag oder Jahr: strenger sein
+      if (a.anzahl >= noetig && a.anzahl >= (b?.anzahl || 0) + 2) return datumGefunden(bisher, bild);
+    }
+    if (!angeschnitten && Date.now() - start > 8000) $('kameraText').textContent = fuerFormular ? 'Näher ran oder anders drehen. Du kannst auch selbst auslösen.' : 'Näher ran oder anders drehen. Oder „Datum später“: Das Foto wird behalten.';
+    await new Promise((ok) => setTimeout(ok, 30));
+  }
+}
+function datumGefunden(funde, bild) {
+  if (fuerFormular) {
+    navigator.vibrate?.(60);
+    $('kamera').close();
+    neuesFoto(bild);
+    zeigeFunde(funde);
+  } else naechstes(funde, bild, funde.length === 1); // ein Widerspruch genügt für "bitte genau prüfen"
+}
+function naechstes(funde, bild, sicher) {
+  Stapel.fertig(funde[0] || null, funde.slice(1), bild, sicher);
+  code = null;
+  setzeModus('ergebnis');
+  clearTimeout(blitzUhr);
+  blitzUhr = setTimeout(weiterScannen, 1000);
+}
+let blitzUhr;
+function weiterScannen() {
+  clearTimeout(blitzUhr);
+  if (modus !== 'ergebnis') return; // Kamera wurde inzwischen geschlossen
+  setzeModus('barcode');
+  if (strom) sucheBarcode(strom);
+}
+function datumNochmal() {
+  code = Stapel.zurueck();
+  setzeModus('datum');
+  if (strom) sucheDatum(strom);
 }
 $('kamera').addEventListener('close', () => {
+  const stapel = modus && !fuerFormular;
   modus = null;
   strom?.getTracks().forEach((t) => t.stop());
   strom = null;
+  if (stapel) Stapel.kameraZu();
 });
 // Rahmen auf dem Bildschirm in Bildkoordinaten umrechnen (object-fit: cover)
 function ausschnittAusVideo() {
@@ -249,6 +331,7 @@ function ausschnittAusVideo() {
   const vr = v.getBoundingClientRect(), r = $('kamera').querySelector('.sucher').getBoundingClientRect();
   const f = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
   const w = r.width / f, h = r.height / f;
+  if (!(w > 10 && h > 10)) return null; // Kamera geht gerade auf oder zu
   const x = (r.left - vr.left + (v.videoWidth * f - vr.width) / 2) / f;
   const y = (r.top - vr.top + (v.videoHeight * f - vr.height) / 2) / f;
   const c = el('canvas');
@@ -276,23 +359,26 @@ async function ausDatei(datei) {
       else $('kameraText').textContent = 'Auf dem Foto ist kein Barcode zu erkennen.';
       return;
     }
-    $('kamera').close();
-    verarbeite(c, false);
+    if (fuerFormular) { $('kamera').close(); verarbeite(c, false); return; }
+    $('kameraText').textContent = 'Foto wird gelesen …';
+    const funde = await Ocr.leseDatum(c, false);
+    if (modus === 'datum') naechstes(funde, c, false);
   } catch (f) {
     console.error(f);
     $('kameraText').textContent = 'Dieses Bild lässt sich nicht lesen.';
   } finally { URL.revokeObjectURL(url); }
 }
-async function verarbeite(canvas, ausschnitt) {
-  const foto = Ocr.skaliere(canvas, 480).toDataURL('image/jpeg', 0.75);
-  if (fuerFormular) { // Datum neu aufgenommen, alles andere behalten
-    lauf++;
-    bildchen = $('vorschau').src = foto;
-    $('vorschau').hidden = false;
-    $('mhd').value = '';
-    $('vorschlaege').replaceChildren();
-  } else oeffneFormular(null, foto, code);
+// Datum im Formular neu aufgenommen: alles andere behalten
+function neuesFoto(canvas) {
+  lauf++;
+  bildchen = $('vorschau').src = Ocr.skaliere(canvas, 480).toDataURL('image/jpeg', 0.75);
+  $('vorschau').hidden = false;
+  $('mhd').value = '';
+  $('vorschlaege').replaceChildren();
   if (!$('name').value) fuelleName(false);
+}
+async function verarbeite(canvas, ausschnitt) {
+  neuesFoto(canvas);
   const meiner = lauf;
   stand('Datum wird gelesen …');
   let funde = [];
@@ -303,10 +389,17 @@ async function verarbeite(canvas, ausschnitt) {
     return;
   }
   if (meiner !== lauf) return; // Formular wurde inzwischen geschlossen
+  zeigeFunde(funde);
+}
+function zeigeFunde(funde) {
   if (!funde.length) return stand('Kein Datum erkannt. Bitte trag es ein oder fotografiere näher und ohne Spiegelung.');
   if (!$('mhd').value) $('mhd').value = funde[0].datum;
-  stand('Datum erkannt. Bitte kurz mit dem Foto vergleichen.');
-  const andere = funde.slice(1, 4);
+  const [erster] = funde, andere = funde.slice(1, 4);
+  if (erster.ohneJahr && erster.anderes) {
+    stand(`Auf dem Foto steht kein Jahr. Der ${zeigeDatum(erster.datum).slice(0, 6)} war erst vor Kurzem, der Artikel ist also wohl abgelaufen. Sonst wähle das andere Jahr.`);
+    if (!andere.some((x) => x.datum === erster.anderes)) andere.unshift({ datum: erster.anderes });
+  } else if (erster.ohneJahr) stand(`Auf dem Foto steht kein Jahr, ergänzt wurde ${erster.datum.slice(0, 4)}. Bitte kurz vergleichen.`);
+  else stand('Datum erkannt. Bitte kurz mit dem Foto vergleichen.');
   if (andere.length) $('vorschlaege').replaceChildren('Oder:', ...andere.map((x) => {
     const b = el('button', '', zeigeDatum(x.datum));
     b.type = 'button';
@@ -344,22 +437,66 @@ function fuelleSorten() {
   const leer = el('option', '', 'Bitte wählen'); leer.value = '';
   $('sorte').replaceChildren(leer, gruppe('Obst', Object.keys(Frisch.OBST)), gruppe('Gemüse', Object.keys(Frisch.GEMUESE)), gruppe('Sonstiges', [Frisch.ANDERE]));
 }
+/* Sorte suchen */
+let vorne = -1; // mit den Pfeiltasten angewählter Vorschlag
+function zeigeSorten() {
+  const text = $('sorteSuche').value.trim(), funde = Frisch.suche(text), liste = $('sorteListe');
+  vorne = -1;
+  liste.replaceChildren(...funde.map((f) => {
+    const b = el('button', '', f.auch ? `${f.auch} (${f.sorte})` : f.sorte);
+    b.append(el('small', '', f.art));
+    b.onclick = () => waehleSorte(f.sorte, f.auch || f.sorte);
+    return b;
+  }));
+  // Nicht in der Liste? Dann geht jeder Name, mit vorsichtiger Schätzung.
+  if (text.length > 1 && !funde.some((f) => [f.sorte, f.auch].some((n) => n && Angebote.glatt(n) === Angebote.glatt(text))) && Frisch.sorteZu(text) === null) {
+    const b = el('button', 'eigene', `„${text}“ eintragen`);
+    b.onclick = () => waehleSorte(Frisch.ANDERE, text);
+    liste.append(b);
+  }
+  [...liste.children].forEach((b, i) => { b.type = 'button'; b.id = 'vorschlag' + i; b.tabIndex = -1; b.setAttribute('role', 'option'); });
+  liste.hidden = false;
+  liste.scrollTop = 0;
+  $('sorteSuche').setAttribute('aria-expanded', true);
+}
+function schliesseSorten() {
+  $('sorteListe').hidden = true;
+  $('sorteSuche').setAttribute('aria-expanded', false);
+  $('sorteSuche').removeAttribute('aria-activedescendant');
+}
+function waehleSorte(sorte, text = sorte) {
+  $('sorteSuche').value = text;
+  $('sorte').value = sorte;
+  $('sorte').onchange();
+  $('sorteSuche').blur(); // Tastatur zu
+  schliesseSorten();
+}
+// Getippt, aber nichts angetippt: "tomaten" ist trotzdem die Tomate
+function deuteSorte() {
+  const text = $('sorteSuche').value.trim();
+  if (!istFrisch || !text || $('sorte').value) return;
+  const sorte = Frisch.sorteZu(text);
+  const auch = Frisch.suche(text).find((f) => f.auch && Angebote.glatt(f.auch) === Angebote.glatt(text));
+  waehleSorte(sorte || auch?.sorte || Frisch.ANDERE, sorte || auch?.auch || text);
+}
 function zeigeFrisch(frisch) {
   istFrisch = !!frisch;
   $('frisch').hidden = !istFrisch;
   $('barcodeAuf').hidden = istFrisch;
-  $('sorte').required = istFrisch;
+  $('sorteSuche').required = istFrisch;
+  schliesseSorten();
   if (istFrisch) {
     $('sorte').value = frisch.sorte || '';
+    $('sorteSuche').value = offen?.name || frisch.sorte || '';
     waehle('reife', frisch.reife === 'unreif' && !Frisch.nochUnreif(frisch) ? 'reif' : frisch.reife || 'reif');
     waehle('ort', frisch.ort || 'raum');
   }
   passeFrischAn();
 }
 function passeFrischAn() {
-  const s = $('sorte').value, reift = !s || Frisch.reiftNach(s), andere = s === Frisch.ANDERE;
-  $('nameFeld').hidden = istFrisch && !andere;
-  $('name').required = !istFrisch || andere;
+  const s = $('sorte').value, reift = !s || Frisch.reiftNach(s);
+  $('nameFeld').hidden = istFrisch;
+  $('name').required = !istFrisch;
   if (!istFrisch) return;
   if (!reift && gewaehlt('reife') === 'unreif') waehle('reife', 'reif');
   $('unreifWahl').hidden = !reift;
@@ -435,15 +572,15 @@ function oeffneFormular(a, foto, neuerCode, frisch = a?.frisch, tk = a?.tk) {
   if (bildchen) $('vorschau').src = bildchen; else $('vorschau').removeAttribute('src');
   $('vorschlaege').replaceChildren();
   stand('');
-  S.wert('kalender', true).then((k) => { $('kalender').checked = a || frisch || tk ? false : k; });
   $('formular').showModal();
 }
 $('formular').addEventListener('close', () => { lauf++; });
 $('formular').querySelector('form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  deuteSorte();
   const sorte = $('sorte').value;
-  if (istFrisch && sorte !== Frisch.ANDERE) $('name').value = sorte;
-  const mhd = $('mhd').value, name = $('name').value.trim(), imKalender = $('kalender').checked;
+  if (istFrisch) $('name').value = $('sorteSuche').value; // z. B. "Petersilie", geschätzt wie Kräuter
+  const mhd = $('mhd').value, name = $('name').value.trim();
   if (!name) { $('name').value = ''; $('name').reportValidity(); return; }
   const gleich = offen && offen.mhd === mhd;
   let frisch = null;
@@ -464,9 +601,7 @@ $('formular').querySelector('form').addEventListener('submit', async (e) => {
   try { await S.sichern(a); }
   catch (f) { stand('Speichern hat nicht geklappt. Ist der Gerätespeicher voll?'); return; }
   if (code) Barcode.merke(code, name);
-  if (!offen && !frisch && !tk) S.setzeWert('kalender', imKalender);
   $('formular').close();
-  if (imKalender) ladeHerunter(kalenderDatei([a]), 'MHD ' + name.replace(/[^\p{L}\d ]/gu, '') + '.ics', 'text/calendar');
   navigator.storage?.persist?.();
   if (mindestNeu !== null) await Einkauf.setzeMindest(name, mindestNeu);
   const danach = nachSpeichern;
@@ -476,26 +611,6 @@ $('formular').querySelector('form').addEventListener('submit', async (e) => {
   melde(`${S.bezeichnung(a)} gespeichert`);
 });
 
-/* ---------- Kalender ---------- */
-function kalenderDatei(liste) {
-  const text = (s) => s.replace(/[\;,]/g, '\\$&').replace(/\r?\n/g, ' ');
-  const tag = (n) => new Date(n * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
-  const jetzt = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
-  const heute = Datum.zahl(Datum.heuteIso());
-  // Zeilen dürfen höchstens 75 Bytes lang sein; Umlaute zählen doppelt, daher 35 Zeichen.
-  const falte = (z) => [...z].reduce((r, c, i) => r + (i && i % 35 === 0 ? '\r\n ' : '') + c, '');
-  const zeilen = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MHD-Scanner//DE'];
-  for (const a of liste) {
-    const ende = Datum.zahl(a.mhd);
-    if (ende < heute) continue;
-    const termin = Math.max(ende - vorlauf, Math.min(heute + 1, ende));
-    zeilen.push('BEGIN:VEVENT', `UID:${a.id}@mhd-scanner`, 'DTSTAMP:' + jetzt,
-      `DTSTART:${tag(termin)}T090000`, `DTEND:${tag(termin)}T091500`,
-      'SUMMARY:' + text(`${S.bezeichnung(a)}${a.tk && a.tk.art !== Tk.PACKUNG ? ': im Tiefkühler, am besten bis' : a.frisch ? ': geschätzt gut bis' : ': haltbar bis'} ${zeigeDatum(a.mhd)}`), 'TRANSP:TRANSPARENT',
-      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(`${a.name} läuft ab`), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
-  }
-  return zeilen.includes('BEGIN:VEVENT') ? [...zeilen, 'END:VCALENDAR', ''].map(falte).join('\r\n') : null;
-}
 function ladeHerunter(inhalt, name, typ) {
   if (!inhalt) return;
   const l = el('a');
@@ -516,29 +631,36 @@ async function planeHintergrund() {
     return true;
   } catch { return false; }
 }
-async function zeigeMeldeStand() {
-  const gibts = 'Notification' in window && registrierung;
-  const erlaubt = gibts && Notification.permission === 'granted';
-  $('erlauben').hidden = !gibts || Notification.permission !== 'default';
-  $('meldeStand').textContent = !gibts
-    ? 'Auf dem iPhone gehen Benachrichtigungen erst, wenn du die App zum Home-Bildschirm hinzufügst.'
-    : Notification.permission === 'denied' ? 'Blockiert. Erlaube sie in den Einstellungen des Browsers.'
-    : !erlaubt ? 'Noch aus.'
-    : await planeHintergrund() ? 'An. Die App prüft auch im Hintergrund, der genaue Zeitpunkt hängt vom Browser ab.'
-    : 'An, aber nur beim Öffnen der App. Nutze für feste Zeiten den Kalender.';
+async function zeigeMeldeStand(text) {
+  const gibts = 'Notification' in window && registrierung, darf = gibts && Notification.permission;
+  const push = Sync.verbunden() && await S.wert('push'), zuletzt = push && await S.wert('pushZuletzt');
+  const fertig = darf === 'granted' && (push || !Sync.verbunden() || !Push.moeglich());
+  $('erlauben').hidden = !gibts || darf === 'denied' || fertig;
+  if (darf === 'granted') await planeHintergrund();
+  $('meldeStand').textContent = text
+    || (!gibts ? 'Auf dem iPhone gehen Erinnerungen erst, wenn du die App zum Home-Bildschirm hinzufügst und dort öffnest.'
+    : darf === 'denied' ? 'Blockiert. Erlaube Mitteilungen für den MHD-Scanner in den Einstellungen deines Handys.'
+    : !fertig ? 'Noch aus.'
+    : !push ? 'An, aber nur wenn du die App öffnest. Verbinde unten GitHub, dann kommen sie auch bei geschlossener App.'
+    : zuletzt ? `An. Zuletzt geprüft am ${new Date(zuletzt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} Uhr.`
+    : 'Dieses Handy ist angemeldet. Jetzt fehlt noch die Datei erinnern.yml in deinem Daten-Repository, siehe README.');
+  // Schlüssel schon holen: Beim Tippen auf „Einschalten“ darf auf dem iPhone keine Wartezeit entstehen.
+  if (gibts && !fertig && darf !== 'denied' && Sync.verbunden()) Push.vorbereite().catch(console.error);
 }
-$('erlauben').onclick = async () => { await Notification.requestPermission(); await zeigeMeldeStand(); };
-$('einstellungenAuf').onclick = () => { $('vorlauf').value = vorlauf; zeigeMeldeStand(); $('einstellungen').showModal(); };
+$('erlauben').onclick = async () => {
+  let text;
+  try { await Push.schalteEin(); }
+  catch (f) { console.error(f); text = 'Das Einschalten hat nicht geklappt: ' + f.message; }
+  await zeigeMeldeStand(text);
+};
+$('einstellungenAuf').onclick = () => { $('vorlauf').value = vorlauf; $('einstellungen').showModal(); Push.pflege().then(() => zeigeMeldeStand()); zeigeMeldeStand(); };
 $('vorlauf').onchange = async () => {
   const n = Math.round(Number($('vorlauf').value));
   vorlauf = Number.isFinite(n) ? Math.min(60, Math.max(0, n)) : 3;
   $('vorlauf').value = vorlauf;
   await S.setzeWert('vorlauf', vorlauf);
   await aktualisiere();
-};
-$('alleKalender').onclick = () => {
-  const k = kalenderDatei(artikel);
-  if (k) ladeHerunter(k, 'MHD Kalender.ics', 'text/calendar'); else { $('einstellungen').close(); melde('Es gibt keine haltbaren Artikel.'); }
+  Push.pflege();
 };
 $('sichern').onclick = async () => ladeHerunter(JSON.stringify({ artikel, einkauf: Einkauf.liste(), mindest: Einkauf.alleMindest(), namen: await S.alleNamen() }), 'mhd-sicherung.json', 'application/json');
 function pruefeTk(t) {
@@ -583,7 +705,15 @@ $('laden').onchange = async (e) => {
 $('fotoAuf').onclick = () => oeffneKamera('barcode', false);
 $('barcodeAuf').onclick = () => oeffneKamera('barcode', true);
 $('datumAuf').onclick = () => oeffneKamera('datum', true);
-$('ohneBarcode').onclick = () => setzeModus('datum');
+$('ohneBarcode').onclick = () => { code = null; Stapel.neuesProdukt(null); setzeModus('datum'); if (strom) sucheDatum(strom); };
+$('spaeter').onclick = () => naechstes(bisher, ausschnittAusVideo(), false);
+$('ergebnis').onclick = weiterScannen; // wer schneller ist, tippt einfach
+$('scanNochmal').onclick = datumNochmal;
+$('scanAuf').onclick = () => oeffneKamera('barcode', false);
+$('licht').onclick = async () => {
+  const an = $('licht').getAttribute('aria-pressed') !== 'true';
+  try { await strom.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: an }] }); $('licht').setAttribute('aria-pressed', an); } catch (f) { console.error(f); }
+};
 $('vonHand').onclick = () => oeffneFormular(null);
 fuelleSorten();
 {
@@ -598,6 +728,23 @@ $('tkAuf').onclick = () => oeffneFormular(null, null, null, null, { art: Tk.PACK
 $('tkAn').onchange = schalteTk;
 $('tkArt').onchange = $('tkSeit').onchange = rechneTk;
 $('obstAuf').onclick = () => oeffneFormular(null, null, null, {});
+$('sorteSuche').oninput = () => { $('sorte').value = ''; $('mhd').value = ''; passeFrischAn(); zeigeSorten(); };
+$('sorteSuche').onfocus = () => { if (!$('sorte').value) zeigeSorten(); else $('sorteSuche').select(); };
+$('sorteSuche').onkeydown = (e) => {
+  const alle = [...$('sorteListe').children];
+  if ($('sorteListe').hidden || !alle.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    vorne = (vorne + (e.key === 'ArrowDown' ? 1 : vorne < 0 ? 0 : -1) + alle.length) % alle.length;
+    alle.forEach((b, i) => b.setAttribute('aria-selected', i === vorne));
+    alle[vorne].scrollIntoView({ block: 'nearest' });
+    $('sorteSuche').setAttribute('aria-activedescendant', alle[vorne].id);
+  } else if (e.key === 'Enter') { e.preventDefault(); alle[Math.max(0, vorne)].click(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); schliesseSorten(); }
+};
+// Erst nach dem Tippen auf einen Vorschlag schließen
+$('sorteFeld').addEventListener('focusout', () => setTimeout(() => { if (!$('sorteFeld').contains(document.activeElement)) { deuteSorte(); schliesseSorten(); } }, 150));
+$('sorteListe').onmousedown = (e) => e.preventDefault();
 $('sorte').onchange = () => { if ($('sorte').value) waehle('ort', Frisch.standardOrt($('sorte').value)); $('name').value = ''; rechneFrisch(); if ($('tkAn').checked) { $('tkArt').value = artZurSorte(); rechneTk(); } };
 $('frisch').querySelectorAll('input').forEach((i) => { i.onchange = rechneFrisch; });
 $('filter').onclick = (e) => { if (e.target.dataset.filter) { filter = e.target.dataset.filter; zeichne(); } };
@@ -626,6 +773,7 @@ $('loeschen').onclick = () => { entferne(aktiv); };
 $('nochmal').onclick = () => {
   const { name, code: c, frisch, tk } = aktiv;
   oeffneFormular(null, null, c, frisch && { sorte: frisch.sorte, ort: frisch.ort }, tk && { art: tk.art });
+  if (frisch) $('sorteSuche').value = name;
   if (frisch) rechneFrisch();
   rechneTk();
   $('name').value = name;

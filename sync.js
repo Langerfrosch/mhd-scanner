@@ -49,15 +49,30 @@
     return btoa(s);
   }
 
-  async function hole() {
-    const r = await frage(`/contents/${DATEI}`);
+  async function holeRoh(datei) {
+    const r = await frage(`/contents/${datei}`);
     if (r.status === 404) return null;
     if (!r.ok) throw new Fehler('fehler', `GitHub meldet Fehler ${r.status}.`);
     const d = await r.json();
-    if (d.encoding !== 'base64' || !d.content) throw new Fehler('fehler', 'Die Datei vorrat.json ist zu groß oder leer.');
-    let inhalt;
-    try { inhalt = JSON.parse(zuText(d.content)); } catch { throw new Fehler('fehler', 'Die Datei vorrat.json auf GitHub ist beschädigt.'); }
-    return { sha: d.sha, daten: saeubere(inhalt) };
+    if (d.encoding !== 'base64' || !d.content) throw new Fehler('fehler', `Die Datei ${datei} ist zu groß oder leer.`);
+    try { return { sha: d.sha, inhalt: JSON.parse(zuText(d.content)) }; } catch { throw new Fehler('fehler', `Die Datei ${datei} auf GitHub ist beschädigt.`); }
+  }
+  const schreibe = (datei, text, sha, message) => frage(`/contents/${datei}`, { method: 'PUT', body: JSON.stringify({ message, content: zuB64(text), ...(sha ? { sha } : {}) }) });
+  async function hole() {
+    const d = await holeRoh(DATEI);
+    return d && { sha: d.sha, daten: saeubere(d.inhalt) };
+  }
+  // Andere Dateien (Erinnerungen). fn bekommt den Stand und gibt den neuen zurück, oder undefined für "passt schon".
+  async function aendereDatei(datei, fn) {
+    for (let i = 0; i < 6; i++) {
+      if (i) await new Promise((f) => setTimeout(f, 500 * i));
+      const alt = await holeRoh(datei), neu = await fn(alt?.inhalt || null);
+      if (neu === undefined) return alt.inhalt;
+      const r = await schreibe(datei, JSON.stringify(neu, null, 1), alt?.sha, 'Erinnerungen eingerichtet');
+      if (r.ok) return neu;
+      if (r.status !== 409 && r.status !== 422) throw new Fehler('fehler', `GitHub meldet Fehler ${r.status}.`);
+    }
+    throw new Fehler('offline', 'GitHub hat die Änderung nicht angenommen.');
   }
   // Nur geprüfte Daten übernehmen
   function saeubere(x) {
@@ -111,7 +126,7 @@
     if (!dort || !gleich(ziel, dort.daten)) {
       // "stand" macht jede Fassung einmalig, damit sich alte Fassungen sicher erkennen lassen
       const text = JSON.stringify({ stand: new Date().toISOString() + '-' + Math.random().toString(36).slice(2, 8), ...ziel }, null, 1);
-      const r = await frage(`/contents/${DATEI}`, { method: 'PUT', body: JSON.stringify({ message: 'Vorrat aktualisiert', content: zuB64(text), ...(sha ? { sha } : {}) }) });
+      const r = await schreibe(DATEI, text, sha, 'Vorrat aktualisiert');
       if (r.status === 409 || r.status === 422) return false; // ein anderes Gerät war schneller
       if (r.status === 404) throw new Fehler('token', 'Das Repository wurde nicht gefunden, oder der Token darf nicht darauf zugreifen.');
       if (!r.ok) throw new Fehler('fehler', `GitHub meldet Fehler ${r.status}.`);
@@ -180,6 +195,7 @@
     stand = { art: 'ok', text: '' };
     zeigeSync();
     await starte();
+    zeigeMeldeStand();
   }
 
   $('syncForm').addEventListener('submit', async (e) => {
@@ -201,19 +217,23 @@
     zugang = null;
     await S.setzeWert('sync', null, true);
     await S.setzeWert('syncStand', null, true);
+    await Push.schalteAus();
     zeigeSync();
+    zeigeMeldeStand();
   };
   $('syncHinweis').onclick = () => $('einstellungenAuf').click();
   addEventListener('online', starte);
   document.addEventListener('visibilitychange', starte); // beim Öffnen holen, beim Verlassen noch schnell sichern
 
-  window.Sync = { starte, fuehreZusammen, gleich };
+  window.Sync = { starte, fuehreZusammen, gleich, aendereDatei, verbunden: () => !!zugang, liesDatei: async (d) => (await holeRoh(d))?.inhalt || null };
   (async () => {
     if (location.hostname.endsWith('.github.io')) $('syncRepo').value = location.hostname.split('.')[0] + '/mhd-daten';
     zugang = await S.wert('sync', null);
     await Einkauf.bereit;
     S.beiAenderung = bald;
     zeigeSync();
-    starte();
+    await starte();
+    await navigator.serviceWorker?.ready;
+    setTimeout(Push.pflege, 300);
   })();
 })();

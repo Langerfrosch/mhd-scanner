@@ -1,6 +1,6 @@
 importScripts('datum.js', 'speicher.js');
 const CACHE = 'mhd-v1';
-const DATEIEN = ['./', 'index.html', 'stil.css', 'datum.js', 'speicher.js', 'frisch.js', 'tiefkuehler.js', 'geoeffnet.js', 'ocr.js', 'barcode.js', 'barcode/zxing.js', 'barcode/zxing_reader.wasm', 'app.js', 'angebote.js', 'einkauf.js', 'sync.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maske-512.png', 'icon.svg', 'badge-96.png', 'schrift/rubik.woff2', 'schrift/doto.woff2'];
+const DATEIEN = ['./', 'index.html', 'stil.css', 'datum.js', 'speicher.js', 'frisch.js', 'tiefkuehler.js', 'geoeffnet.js', 'ocr.js', 'barcode.js', 'barcode/zxing.js', 'barcode/zxing_reader.wasm', 'app.js', 'stapel.js', 'angebote.js', 'einkauf.js', 'sync.js', 'push.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maske-512.png', 'icon.svg', 'badge-96.png', 'schrift/rubik.woff2', 'schrift/doto.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(DATEIEN)).then(() => self.skipWaiting()));
@@ -28,6 +28,14 @@ self.addEventListener('fetch', (e) => {
 });
 self.addEventListener('periodicsync', (e) => {
   if (e.tag === 'mhd-pruefung') e.waitUntil(Speicher.pruefeUndMelde(self.registration));
+});
+self.addEventListener('push', (e) => {
+  let n = {};
+  try { n = e.data.json(); } catch { /* leere Nachricht */ }
+  e.waitUntil((async () => {
+    if (navigator.setAppBadge && Number.isInteger(n.anzahl)) await (n.anzahl ? navigator.setAppBadge(n.anzahl) : navigator.clearAppBadge()).catch(() => {});
+    await self.registration.showNotification(n.titel || 'MHD-Scanner', { body: n.text || 'Schau in deinen Vorrat.', icon: 'icon-192.png', badge: 'badge-96.png', tag: 'mhd', renotify: true });
+  })());
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

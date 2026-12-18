@@ -18,6 +18,19 @@
         s.replace(/[OQD]/g, '0').replace(/[IL|]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2'));
   }
 
+  // Es gilt das nächste Mal, dass dieser Tag kommt: am 27.11.2026 wird aus 02.05. der 02.05.2027.
+  // Ausnahme: War der Tag erst im letzten Monat, ist der Artikel eher abgelaufen als fast ein Jahr haltbar.
+  // Dann gilt das vergangene Datum, und "anderes" enthält das nächste zur Auswahl.
+  const KUERZLICH = 31;
+  function ergaenzeJahr(tag, monat, heute = heuteIso()) {
+    if (monat < 1 || monat > 12 || tag < 1) return null;
+    const jetzt = Number(heute.slice(0, 4)), alle = [];
+    for (let j = jetzt - 1; j <= jetzt + 4; j++) if (tag <= monatsEnde(j, monat)) alle.push(iso(j, monat, tag)); // 29.02. nur im Schaltjahr
+    const naechstes = alle.find((d) => d >= heute), letztes = alle.filter((d) => d < heute).pop();
+    if (letztes && tageBis(letztes, heute) >= -KUERZLICH) return { datum: letztes, anderes: naechstes };
+    return naechstes ? { datum: naechstes, anderes: null } : null;
+  }
+
   function findeDaten(roh, heute = heuteIso()) {
     const jetzt = Number(heute.slice(0, 4));
     let text = korrigiere(String(roh).toUpperCase().replace(/[,·•]/g, '.').replace(/[–—]/g, '-').replace(/[ \t]*([.\/-])[ \t]*/g, '$1'));
@@ -47,22 +60,23 @@
     suche(/(?<![\d.\/-])(\d{1,2})[.\/-](20\d\d)(?!\d)/g, 70, (a) => ende(+a[2], +a[1]));
     suche(/(?<![\d.\/-])(\d\d)[.\/-](\d\d)(?![\d.\/-])/g, 60, (a) => (+a[2] > 12 ? ende(jahr(a[2]), +a[1]) : null));
     suche(/(?<!\d)(\d\d)(\d\d)(20\d\d|\d\d)(?!\d)/g, 40, (a) => [jahr(a[3]), +a[2], +a[1]]);
-    // Frische Ware: nur Tag und Monat, also das nächstliegende Jahr.
-    suche(/(?<![\d.\/-])(\d{1,2})\.(\d\d)(?!\d)\.?/g, 30, (a) => {
-      for (const j of [jetzt - 1, jetzt, jetzt + 1]) {
-        if (!gueltig(j, +a[2], +a[1])) continue;
-        const t = tageBis(iso(j, +a[2], +a[1]), heute);
-        if (t >= -60 && t <= 300) return [j, +a[2], +a[1]];
-      }
-      return null;
-    });
+    // Nur Tag und Monat aufgedruckt: Jahr ergänzen.
+    const ergaenzt = new Map();
+    const ohneJahr = (a) => {
+      const e = ergaenzeJahr(+a[1], +a[2], heute);
+      if (!e) return null;
+      ergaenzt.set(e.datum, e.anderes);
+      return e.datum.split('-').map(Number);
+    };
+    suche(/(?<![\d.\/-])(\d{1,2})\.(\d\d)(?!\d)\.?/g, 30, ohneJahr);
+    suche(/(?<![\d.\/-])(\d{1,2})\.(\d)\.(?!\d)/g, 30, ohneJahr);
 
     // Bei Gleichstand gewinnt das spätere Datum (das frühere ist meist das Herstelldatum).
-    return [...treffer].map(([datum, punkte]) => ({ datum, punkte }))
+    return [...treffer].map(([datum, punkte]) => ({ datum, punkte, ...(punkte < 60 && ergaenzt.has(datum) ? { ohneJahr: true, anderes: ergaenzt.get(datum) } : {}) }))
       .sort((a, b) => b.punkte - a.punkte || b.datum.localeCompare(a.datum));
   }
 
-  const api = { findeDaten, tageBis, heuteIso, zahl };
+  const api = { findeDaten, ergaenzeJahr, tageBis, heuteIso, zahl };
   root.Datum = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -57,6 +57,9 @@
     const artikel = await alle();
     const bald = artikel.filter((a) => stufe(a.mhd, vorlauf) > 0);
     if (navigator.setAppBadge) (bald.length ? navigator.setAppBadge(bald.length) : navigator.clearAppBadge()).catch(() => {});
+    // Kommt die tägliche Nachricht zuverlässig an, meldet sich die App nicht doppelt.
+    const zuletzt = await wert('push') && await wert('pushZuletzt');
+    if (zuletzt && Date.now() - Date.parse(zuletzt) < 3 * 864e5) return 0;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return 0;
     const neu = bald.filter((a) => stufe(a.mhd, vorlauf) > (a.gemeldet || 0)).sort((a, b) => a.mhd.localeCompare(b.mhd));
     const reif = artikel.filter((a) => !a.tk && a.frisch?.reife === 'unreif' && !a.reifGemeldet && !neu.includes(a) && a.frisch.reifAb <= Datum.heuteIso());
