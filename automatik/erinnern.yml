@@ -1,0 +1,92 @@
+# Gehört in das private Daten-Repository (mhd-daten) als .github/workflows/erinnern.yml
+name: Erinnerungen senden
+
+on:
+  schedule:
+    - cron: '7 6 * * *' # täglich 7:07 Uhr, in der Sommerzeit 8:07 Uhr
+  workflow_dispatch: # Knopf "Run workflow"
+
+permissions:
+  contents: write
+
+concurrency: erinnern
+
+jobs:
+  senden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Nachrichten senden
+        env:
+          VON_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          npm install --no-save --no-package-lock --silent web-push@4.0.0
+          cat > erinnern.mjs <<'ENDE_SKRIPT'
+          import * as webpush from 'web-push';
+          import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+          const lies = (d, sonst) => (existsSync(d) ? JSON.parse(readFileSync(d, 'utf8')) : sonst);
+          const push = lies('push.json', null), vorrat = lies('vorrat.json', { artikel: {} }), merk = lies('erinnert.json', { geraete: {} });
+          if (!push?.vapid || !Object.keys(push.geraete || {}).length) {
+            console.log('::error::Noch kein Handy angemeldet. Schalte zuerst in der App die Erinnerungen ein.');
+            process.exit(1);
+          }
+          webpush.setVapidDetails(`https://github.com/${process.env.GITHUB_REPOSITORY}`, push.vapid.public, push.vapid.private);
+          const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+          const tage = (d) => Math.round((Date.parse(d) - Date.parse(heute)) / 864e5);
+          const artikel = Object.values(vorrat.artikel || {}).filter((a) => /^\d{4}-\d\d-\d\d$/.test(a.mhd));
+          function text(a) {
+            const t = tage(a.mhd), name = (a.anzahl > 1 ? a.anzahl + ' × ' : '') + a.name;
+            const geschaetzt = a.frisch || a.geoeffnet?.geschaetzt || (a.tk && a.tk.art !== 'packung');
+            if (t < 0) return `${name}: ${geschaetzt ? 'bitte prüfen' : t === -1 ? 'gestern abgelaufen' : `seit ${-t} Tagen abgelaufen`}`;
+            if (geschaetzt) return `${name}: ${t === 0 ? 'heute' : t === 1 ? 'bis morgen' : `in den nächsten ${t} Tagen`} aufbrauchen`;
+            return `${name}: läuft ${t === 0 ? 'heute' : t === 1 ? 'morgen' : `in ${t} Tagen`} ab`;
+          }
+          let fehler = 0;
+          for (const [id, g] of Object.entries(push.geraete)) {
+            const alt = merk.geraete[id] || {}, neu = {}, zeilen = [];
+            let anzahl = 0;
+            for (const a of artikel.sort((x, y) => x.mhd.localeCompare(y.mhd))) {
+              const t = tage(a.mhd), stufe = t < 0 ? 3 : t === 0 ? 2 : t <= (g.vorlauf ?? 3) ? 1 : 0;
+              const reif = !a.tk && a.frisch?.reife === 'unreif' && a.frisch.reifAb <= heute;
+              const vorher = alt[a.id]?.mhd === a.mhd ? alt[a.id] : { stufe: 0 };
+              if (stufe) anzahl++;
+              if (stufe > vorher.stufe) zeilen.push(text(a));
+              else if (reif && !vorher.reif) zeilen.push(`${a.name}: müsste jetzt reif sein`);
+              if (stufe || reif) neu[a.id] = { mhd: a.mhd, stufe, reif };
+            }
+            if (!zeilen.length && process.env.VON_HAND !== 'true') { merk.geraete[id] = neu; continue; }
+            const nachricht = !zeilen.length ? { titel: 'Erinnerungen sind eingerichtet', text: 'Gerade läuft nichts ab.', anzahl }
+              : zeilen.length === 1 ? { titel: zeilen[0], text: 'Tippen, um den Vorrat zu öffnen.', anzahl }
+              : { titel: `${zeilen.length} Artikel im Blick behalten`, text: zeilen.slice(0, 6).join('\n'), anzahl };
+            try {
+              await webpush.sendNotification(g.abo, JSON.stringify(nachricht), { TTL: 43200, urgency: 'high' });
+              merk.geraete[id] = neu;
+              console.log('Gesendet:', zeilen.length, 'Hinweise');
+            } catch (f) {
+              if (f.statusCode === 404 || f.statusCode === 410) {
+                delete push.geraete[id];
+                delete merk.geraete[id];
+                writeFileSync('push.json', JSON.stringify(push, null, 1) + '\n');
+                console.log('::warning::Ein Handy hat sich abgemeldet. Öffne dort die App einmal.');
+              } else { fehler++; console.log(`::error::Senden fehlgeschlagen: ${f.statusCode || ''} ${f.body || f.message}`); }
+            }
+          }
+          if (!fehler) merk.zuletzt = new Date().toISOString();
+          writeFileSync('erinnert.json', JSON.stringify(merk, null, 1) + '\n');
+          process.exitCode = fehler ? 1 : 0;
+          ENDE_SKRIPT
+          node erinnern.mjs
+      - name: Stand merken
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for d in erinnert.json push.json; do [ -f "$d" ] && git add "$d"; done
+          git diff --cached --quiet && exit 0
+          git commit -m "Erinnerungen geprüft"
+          git pull --rebase
+          git push
